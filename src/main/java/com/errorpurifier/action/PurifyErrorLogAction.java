@@ -26,6 +26,7 @@ import com.intellij.openapi.wm.ToolWindowManager;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Map;
+import java.util.function.Supplier;
 
 public class PurifyErrorLogAction extends AnAction {
 
@@ -44,10 +45,9 @@ public class PurifyErrorLogAction extends AnAction {
 
         SelectionModel selectionModel = editor.getSelectionModel();
         Document document = editor.getDocument();
-        String fullLog = document.getText();
-        String selectedText = selectionModel.hasSelection() ? selectionModel.getSelectedText() : null;
-        AnalysisInput input = selectAnalysisInput(fullLog, selectedText);
-        String rawLog = input.rawLog();
+        String selectedText = selectionModel.hasSelection() ? java.util.Objects.requireNonNullElse(selectionModel.getSelectedText(), "") : null;
+        AnalysisInput input = selectAnalysisInput(selectedText, document::getText);
+        String rawLog = input.logPayload();
         if (rawLog == null || rawLog.isBlank()) {
             Messages.showWarningDialog(project, ErrorPurifierBundle.message("action.warning.emptyLog"),
                     ErrorPurifierBundle.message("plugin.title"));
@@ -64,11 +64,11 @@ public class PurifyErrorLogAction extends AnAction {
     }
 
     private void startAnalysis(Project project, AnalysisInput input) {
-        String rawLog = input.rawLog();
-        showToolWindow(project, panel -> panel.showLoading(input.selectedText() != null));
+        String rawLog = input.logPayload();
+        showToolWindow(project, panel -> panel.showLoading(input.selected()));
         ApplicationManager.getApplication().executeOnPooledThread(() -> {
             try {
-                ApiService.PreparedPrompt response = apiService.preparePrompt(project, rawLog, input.selectedText());
+                ApiService.PreparedPrompt response = apiService.preparePrompt(project, rawLog, null);
                 showToolWindow(project, panel -> panel.setRefinedLog(response.refinedLog()));
                 if (!response.analysisReady()) {
                     showToolWindow(project, panel -> panel.showInsufficientLog(response.localizedGuidance()));
@@ -139,18 +139,18 @@ public class PurifyErrorLogAction extends AnAction {
         });
     }
 
-    static AnalysisInput selectAnalysisInput(String fullLog, String selectedText) {
-        if (selectedText != null && !selectedText.isBlank()) {
-            return new AnalysisInput(selectedText, selectedText);
+    static AnalysisInput selectAnalysisInput(String selectedText, Supplier<String> fullLogSupplier) {
+        if (selectedText != null) {
+            return new AnalysisInput(selectedText, true);
         }
-        return new AnalysisInput(fullLog, null);
+        return new AnalysisInput(fullLogSupplier.get(), false);
     }
 
     static boolean exceedsLogPayloadLimit(String log) {
         return log != null && log.length() > MAX_LOG_PAYLOAD_CHARACTERS;
     }
 
-    record AnalysisInput(String rawLog, String selectedText) {
+    record AnalysisInput(String logPayload, boolean selected) {
     }
 
     /**

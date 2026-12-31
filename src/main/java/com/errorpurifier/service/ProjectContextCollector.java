@@ -17,9 +17,11 @@ public final class ProjectContextCollector {
             "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "pom.xml",
             "src/main/resources/application.yml", "src/main/resources/application.yaml", "src/main/resources/application.properties"
     );
-    private static final Pattern SAFE_BUILD_LINE = Pattern.compile(
-            "(?i).*(org\\.springframework\\.boot|org\\.jetbrains\\.kotlin|org\\.projectlombok|languageVersion|sourceCompatibility|targetCompatibility|JavaVersion|java\\.version|spring-boot|lombok).*|^\\s*group\\s*=\\s*['\"][A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)+['\"]\\s*$"
-    );
+    private static final Pattern GROUP = Pattern.compile(
+            "(?m)^\\h*group\\h*=\\h*['\"]([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)+)['\"]\\h*$");
+    private static final Pattern JAVA_VERSION = Pattern.compile(
+            "(?i)(?:sourceCompatibility\\h*=\\h*['\"]?|JavaLanguageVersion\\.of\\(|JavaVersion\\.VERSION_|<java\\.version>)([0-9]{1,2})\\b");
+    private static final Pattern LOMBOK = Pattern.compile("(?i)\\blombok\\b");
 
     private ProjectContextCollector() {
     }
@@ -54,12 +56,30 @@ public final class ProjectContextCollector {
             if (lowerPath.endsWith(".yml") || lowerPath.endsWith(".yaml") || lowerPath.endsWith(".properties")) {
                 return "spring configuration file present";
             }
-            return Files.readAllLines(path).stream()
-                    .filter(line -> SAFE_BUILD_LINE.matcher(line).matches())
-                    .limit(50)
-                    .reduce("", (left, right) -> left + right + "\n");
+            if (Files.size(path) > 512 * 1024) return "metadata unavailable";
+            return buildMetadata(Files.readString(path));
         } catch (IOException exception) {
             return "metadata unavailable";
         }
+    }
+
+    // Reconstruct only the markers understood by the backend, never a whole build-file line.
+    static String buildMetadata(String content) {
+        String lower = content.toLowerCase(Locale.ROOT);
+        StringBuilder result = new StringBuilder();
+        if (lower.contains("org.springframework.boot") || lower.contains("spring-boot")) {
+            result.append("org.springframework.boot:\n");
+        }
+        if (lower.contains("org.jetbrains.kotlin") || lower.contains("kotlin(")) {
+            result.append("org.jetbrains.kotlin\n");
+        }
+        if (LOMBOK.matcher(content).find()) result.append("lombok\n");
+        var version = JAVA_VERSION.matcher(content);
+        if (version.find()) result.append("sourceCompatibility=").append(version.group(1)).append('\n');
+        var group = GROUP.matcher(content);
+        if (group.find() && group.group(1).length() <= 255) {
+            result.append("group='").append(group.group(1)).append("'\n");
+        }
+        return result.toString();
     }
 }

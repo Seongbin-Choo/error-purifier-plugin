@@ -2,44 +2,47 @@ package com.errorpurifier.action;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PurifyErrorLogActionTest {
 
     @Test
     void sendsOnlySelectedConsoleTextWhenSelectionExists() {
+        AtomicInteger fullLogReads = new AtomicInteger();
         PurifyErrorLogAction.AnalysisInput input = PurifyErrorLogAction.selectAnalysisInput(
-                "first line\nsecret outside selection\nselected failure",
-                "selected failure"
+                "selected failure",
+                () -> {
+                    fullLogReads.incrementAndGet();
+                    return "first line\nsecret outside selection\nselected failure";
+                }
         );
 
-        assertEquals("selected failure", input.rawLog());
-        assertEquals("selected failure", input.selectedText());
+        assertEquals("selected failure", input.logPayload());
+        assertTrue(input.selected());
+        assertEquals(0, fullLogReads.get());
     }
 
     @Test
     void sendsFullConsoleWhenSelectionDoesNotExist() {
         PurifyErrorLogAction.AnalysisInput input = PurifyErrorLogAction.selectAnalysisInput(
-                "full console log",
-                null
+                null,
+                () -> "full console log"
         );
 
-        assertEquals("full console log", input.rawLog());
-        assertNull(input.selectedText());
+        assertEquals("full console log", input.logPayload());
+        assertFalse(input.selected());
     }
 
     @Test
-    void treatsBlankSelectionAsNoSelection() {
+    void neverReadsFullLogWhenSelectionIsBlank() {
         PurifyErrorLogAction.AnalysisInput input = PurifyErrorLogAction.selectAnalysisInput(
-                "full console log",
-                "   "
-        );
-
-        assertEquals("full console log", input.rawLog());
-        assertNull(input.selectedText());
+                "   ", () -> { throw new AssertionError("Full console read"); });
+        assertTrue(input.logPayload().isBlank());
+        assertTrue(input.selected());
     }
 
     @Test
