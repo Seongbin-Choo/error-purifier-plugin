@@ -16,15 +16,17 @@ import javax.swing.JTextField;
 import javax.swing.JPasswordField;
 import javax.swing.JComboBox;
 import javax.swing.JButton;
-import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
+import java.util.EnumMap;
 
 public class ErrorPurifierConfigurable implements Configurable {
 
     private JTextField backendUrlField;
     private JComboBox<LlmProvider> providerBox;
     private JTextField modelField;
+    private final EnumMap<LlmProvider, String> draftModels = new EnumMap<>(LlmProvider.class);
+    private LlmProvider editingProvider;
     private JComboBox<AnalysisMode> analysisModeBox;
     private JLabel analysisModeDescriptionLabel;
     private JPasswordField apiKeyField;
@@ -48,9 +50,14 @@ public class ErrorPurifierConfigurable implements Configurable {
         panel.add(new JLabel(ErrorPurifierBundle.message("settings.provider")));
         providerBox = new JComboBox<>(LlmProvider.values());
         providerBox.setSelectedItem(ErrorPurifierSettings.getInstance().selectedProvider());
+        draftModels.clear();
+        editingProvider = (LlmProvider) providerBox.getSelectedItem();
         providerBox.addActionListener(event -> {
             LlmProvider selected = (LlmProvider) providerBox.getSelectedItem();
-            modelField.setText(selected.defaultModel());
+            if (selected == editingProvider) return;
+            draftModels.put(editingProvider, modelField.getText());
+            editingProvider = selected;
+            modelField.setText(draftModels.getOrDefault(selected, ErrorPurifierSettings.getInstance().modelFor(selected)));
             apiKeyField.setText(ApiKeyStore.get(selected).orElse(""));
         });
         panel.add(providerBox);
@@ -100,7 +107,9 @@ public class ErrorPurifierConfigurable implements Configurable {
     public boolean isModified() {
         return backendUrlField != null && (!backendUrlField.getText().trim().equals(ErrorPurifierSettings.getInstance().backendUrl)
                 || providerBox.getSelectedItem() != ErrorPurifierSettings.getInstance().selectedProvider()
-                || !modelField.getText().trim().equals(ErrorPurifierSettings.getInstance().model)
+                || !modelField.getText().trim().equals(ErrorPurifierSettings.getInstance().resolvedModel())
+                || draftModels.entrySet().stream().anyMatch(edit -> edit.getKey() != editingProvider
+                        && !edit.getValue().trim().equals(ErrorPurifierSettings.getInstance().modelFor(edit.getKey())))
                 || analysisModeBox.getSelectedItem() != ErrorPurifierSettings.getInstance().selectedAnalysisMode()
                 || !String.valueOf(apiKeyField.getPassword()).equals(ApiKeyStore.get((LlmProvider) providerBox.getSelectedItem()).orElse("")));
     }
@@ -109,8 +118,10 @@ public class ErrorPurifierConfigurable implements Configurable {
     public void apply() {
         ErrorPurifierSettings.getInstance().backendUrl = backendUrlField.getText().trim();
         LlmProvider provider = (LlmProvider) providerBox.getSelectedItem();
-        ErrorPurifierSettings.getInstance().provider = provider.name();
-        ErrorPurifierSettings.getInstance().model = modelField.getText().trim();
+        draftModels.put(provider, modelField.getText().trim());
+        ErrorPurifierSettings.getInstance().saveModels(provider, draftModels);
+        draftModels.clear();
+        modelField.setText(ErrorPurifierSettings.getInstance().resolvedModel());
         ErrorPurifierSettings.getInstance().analysisMode = ((AnalysisMode) analysisModeBox.getSelectedItem()).name();
         ApiKeyStore.save(provider, String.valueOf(apiKeyField.getPassword()).trim());
     }
@@ -120,6 +131,7 @@ public class ErrorPurifierConfigurable implements Configurable {
         if (backendUrlField != null) {
             backendUrlField.setText(ErrorPurifierSettings.getInstance().backendUrl);
             providerBox.setSelectedItem(ErrorPurifierSettings.getInstance().selectedProvider());
+            draftModels.clear();
             modelField.setText(ErrorPurifierSettings.getInstance().resolvedModel());
             analysisModeBox.setSelectedItem(ErrorPurifierSettings.getInstance().selectedAnalysisMode());
             updateAnalysisModeDescription();

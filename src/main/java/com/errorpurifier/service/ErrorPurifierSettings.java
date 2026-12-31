@@ -9,13 +9,18 @@ import com.intellij.util.xmlb.XmlSerializerUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 @State(name = "ErrorPurifierSettings", storages = @Storage("errorPurifier.xml"))
 @Service(Service.Level.APP)
 public final class ErrorPurifierSettings implements PersistentStateComponent<ErrorPurifierSettings> {
 
     public String backendUrl = "http://localhost:8080";
     public String provider = LlmProvider.GEMINI.name();
-    public String model = LlmProvider.GEMINI.defaultModel();
+    // Keep the legacy field readable until settings are explicitly saved in the new format.
+    public String model = "";
+    public Map<String, String> models = new LinkedHashMap<>();
     public String analysisMode = AnalysisMode.FAST.name();
     public String privacyConsentVersion = "";
 
@@ -31,6 +36,11 @@ public final class ErrorPurifierSettings implements PersistentStateComponent<Err
     @Override
     public void loadState(@NotNull ErrorPurifierSettings state) {
         XmlSerializerUtil.copyBean(state, this);
+        if (selectedProvider() == LlmProvider.OPENAI && !models.containsKey(provider)
+                && (model == null || model.isBlank())) {
+            // Older OpenAI settings could omit a blank field to mean the retired default.
+            model = "gpt-5-mini";
+        }
     }
 
     public String apiBaseUrl() {
@@ -46,10 +56,22 @@ public final class ErrorPurifierSettings implements PersistentStateComponent<Err
     }
 
     public String resolvedModel() {
-        if (model == null || model.isBlank() || isPreviousDefault(model)) {
-            return selectedProvider().defaultModel();
-        }
-        return model;
+        return modelFor(selectedProvider());
+    }
+
+    String modelFor(LlmProvider requested) {
+        String saved = models.get(requested.name());
+        if (saved == null && requested == selectedProvider()) saved = model;
+        return saved == null || saved.isBlank() ? requested.defaultModel() : saved.trim();
+    }
+
+    void saveModels(LlmProvider selected, Map<LlmProvider, String> edits) {
+        // Migrate the old single value before a switch can change its owner.
+        models.put(provider, resolvedModel());
+        edits.forEach((key, value) -> models.put(key.name(),
+                value.isBlank() ? key.defaultModel() : value.trim()));
+        provider = selected.name();
+        model = "";
     }
 
     public AnalysisMode selectedAnalysisMode() {
@@ -58,9 +80,5 @@ public final class ErrorPurifierSettings implements PersistentStateComponent<Err
         } catch (IllegalArgumentException | NullPointerException exception) {
             return AnalysisMode.FAST;
         }
-    }
-
-    private boolean isPreviousDefault(String value) {
-        return value.equals("gemini-2.5-flash-lite") || value.equals("gpt-4.1-mini");
     }
 }

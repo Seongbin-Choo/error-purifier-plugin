@@ -58,6 +58,12 @@ public class PurifyErrorLogAction extends AnAction {
                     ErrorPurifierBundle.message("plugin.title"));
             return;
         }
+        ErrorPurifierSettings settings = ErrorPurifierSettings.getInstance();
+        if (settings.selectedProvider().isRetired(settings.resolvedModel())) {
+            Messages.showWarningDialog(project, ErrorPurifierBundle.message("llm.error.retired"),
+                    ErrorPurifierBundle.message("plugin.title"));
+            return;
+        }
         if (!PrivacyConsentService.scheduleWithConsent(project, () -> startAnalysis(project, input))) {
             return;
         }
