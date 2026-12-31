@@ -184,6 +184,15 @@ public class ErrorPurifierToolWindowFactory implements ToolWindowFactory {
             setFeedbackButtonsEnabled(false);
         }
 
+        public void showAnalysisFailure(String message) {
+            statusLabel.setText(ErrorPurifierBundle.message("tool.status.failed"));
+            statusLabel.setForeground(Color.RED);
+            promptArea.setText(message);
+            setAnswerCopyAvailable(false, ErrorPurifierBundle.message("tool.button.copyAnswer"));
+            setFeedbackButtonsEnabled(false);
+            setRefinementFeedbackButtonsEnabled(false);
+        }
+
         public void showInsufficientLog(String guidance) {
             statusLabel.setText(ErrorPurifierBundle.message("tool.status.moreLogNeeded"));
             statusLabel.setForeground(new Color(180, 120, 20));

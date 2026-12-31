@@ -1,6 +1,6 @@
 # JetBrains Marketplace Listing Copy
 
-This file contains release-ready copy and an asset checklist for AI Error Log Purifier 1.0.2.
+This file contains release-ready copy and an asset checklist for AI Error Log Purifier 1.0.3.
 
 ## Short description
 
@@ -9,7 +9,7 @@ Prepare IntelliJ console errors for focused analysis by OpenAI, Gemini, or Claud
 ## Feature highlights
 
 - Analyze selected console output or the full console log from the console context menu.
-- Mask sensitive values and compress repeated log content through a separately deployed Error Purifier backend.
+- Mask recognized secrets inside the IDE, then repeat masking and compress logs on a separately deployed Error Purifier backend.
 - Stream answers from user-configured OpenAI, Google Gemini, and Anthropic models.
 - Keep the provider API key in IntelliJ PasswordSafe and send it only to the selected provider.
 - Choose Fast, Precise, or Deep analysis modes with locale-aware response-language instructions.
@@ -21,13 +21,13 @@ Prepare IntelliJ console errors for focused analysis by OpenAI, Gemini, or Claud
 
 AI Error Log Purifier does not include or operate a hosted backend. Before using the plugin, the user must deploy the separate [Error Purifier backend](https://github.com/Seongbin-Choo/errorPurifier) and configure its URL under `Settings | Tools | AI Error Purifier`. A no-cost local setup is available through the backend repository's [Docker Compose quick start](https://github.com/Seongbin-Choo/errorPurifier#self-hosted-quick-start).
 
-The user must also supply credentials for one supported LLM provider. Provider usage may be billed by that provider under the user's account.
+Existing OpenAI users with a saved gpt-5-mini model must review pricing and explicitly choose a supported replacement in Settings. The user must also supply credentials for one supported LLM provider. Provider usage may be billed by that provider under the user's account.
 
 Supported IDE: IntelliJ IDEA 2026.2 or later (build 262 or later).
 
 ## Privacy disclosure
 
-With explicit user consent, up to 1,000,000 characters of selected console text—or the full console log when nothing is selected—plus filtered project metadata is sent to the backend configured by the user for best-effort masking, repeated-log compression, error-focused trimming, and prompt preparation. Larger log payloads are rejected before transmission. The prepared prompt and analysis-mode instruction are then sent directly from the IDE to the selected LLM provider. A persistent device UUID and usage or user-submitted feedback metadata are sent to the configured backend.
+With explicit consent, the plugin masks recognized secrets in up to 1,000,000 characters of selected text or the full console when there is no selection. It sends that result and filtered build metadata to the configured backend for another masking pass, compression, error-focused trimming and prompt preparation. A whitespace-only selection cancels analysis. Larger log payloads are rejected before transmission. The prepared prompt and analysis-mode instruction are then sent directly from the IDE to the selected LLM provider. A persistent device UUID and usage or user-submitted feedback metadata are sent to the configured backend.
 
 The provider API key is stored in IntelliJ PasswordSafe and is sent to the selected LLM provider, not to the Error Purifier backend. Masking is best-effort, so users should review logs and avoid submitting data they are not authorized to disclose.
 
@@ -38,7 +38,7 @@ Read the complete [Privacy Policy](https://github.com/Seongbin-Choo/error-purifi
 1. Start the self-hosted backend with its Docker Compose quick start.
 2. Install the plugin and open `Settings | Tools | AI Error Purifier`.
 3. Configure the backend URL, LLM provider, model, analysis mode, and provider API key.
-4. Review and grant privacy consent.
+4. Review and grant privacy consent. Use Test backend connection to check server and database readiness without sending a log, device ID or provider key.
 5. Select an exception in a Run/Debug console and choose `Analyze Error Log with AI (Cost Optimized)`.
 6. Review the AI Answer, Prepared Log, and My Usage tabs.
 

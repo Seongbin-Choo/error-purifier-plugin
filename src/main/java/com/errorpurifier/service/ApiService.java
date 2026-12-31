@@ -2,7 +2,6 @@ package com.errorpurifier.service;
 
 import com.errorpurifier.ErrorPurifierBundle;
 import com.errorpurifier.util.DeviceAuthManager;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -19,33 +18,96 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 public class ApiService {
 
-    private static final String PLUGIN_VERSION = "1.0.2";
+    private static final String PLUGIN_VERSION = "1.0.3";
     private final ConsentAwareHttpSender httpSender;
+    private final SensitiveDataSanitizer sensitiveDataSanitizer;
+    private final Supplier<String> apiBaseUrl;
 
     public ApiService() {
-        this(ConsentAwareHttpSender.using(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()));
+        this(ConsentAwareHttpSender.using(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()),
+                new SensitiveDataSanitizer(), () -> ErrorPurifierSettings.getInstance().apiBaseUrl());
     }
 
     ApiService(ConsentAwareHttpSender httpSender) {
+        this(httpSender, new SensitiveDataSanitizer(), () -> ErrorPurifierSettings.getInstance().apiBaseUrl());
+    }
+
+    ApiService(ConsentAwareHttpSender httpSender, SensitiveDataSanitizer sensitiveDataSanitizer) {
+        this(httpSender, sensitiveDataSanitizer, () -> ErrorPurifierSettings.getInstance().apiBaseUrl());
+    }
+
+    ApiService(ConsentAwareHttpSender httpSender, SensitiveDataSanitizer sensitiveDataSanitizer,
+               Supplier<String> apiBaseUrl) {
         this.httpSender = httpSender;
+        this.sensitiveDataSanitizer = sensitiveDataSanitizer;
+        this.apiBaseUrl = apiBaseUrl;
+    }
+
+    public void verifyBackend(String backendUrl) throws IOException, InterruptedException {
+        URI endpoint = URI.create(backendUrl.strip().replaceAll("/+$", "") + "/api/v1/health");
+        if (!("http".equalsIgnoreCase(endpoint.getScheme()) || "https".equalsIgnoreCase(endpoint.getScheme()))
+                || endpoint.getHost() == null || endpoint.getUserInfo() != null
+                || endpoint.getQuery() != null || endpoint.getFragment() != null) {
+            throw new IllegalArgumentException("Invalid backend URL");
+        }
+        HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(8)).GET().build();
+        HttpResponse<String> response = httpSender.sendString(request);
+        if (response.statusCode() != 200) throw new IOException("Backend unavailable");
+        JsonObject health = JsonParser.parseString(response.body()).getAsJsonObject();
+        if (!health.has("status") || !"UP".equals(health.get("status").getAsString())) {
+            throw new IOException("Backend unavailable");
+        }
     }
 
     public PreparedPrompt preparePrompt(Project project, String rawLog, String selectedText) throws Exception {
+        PreparePayload payload = preparePayload(rawLog, selectedText);
         String deviceId = ensureRegisteredDevice();
-        JsonObject body = new JsonObject();
-        body.addProperty("rawLog", rawLog);
-        body.add("selectedText", selectedText == null ? JsonNull.INSTANCE : stringValue(selectedText));
-        body.add("projectFiles", mapValue(ProjectContextCollector.collectProjectFiles(project)));
-        body.add("environmentTags", mapValue(ProjectContextCollector.environmentTags()));
+        JsonObject response = sendPrepareRequest(
+                payload,
+                ProjectContextCollector.collectProjectFiles(project),
+                ProjectContextCollector.environmentTags(),
+                deviceId
+        );
+        return parsePreparedPrompt(response, payload.originalCharacters());
+    }
 
-        JsonObject response = post("/prompt/prepare", body, deviceId);
-        return parsePreparedPrompt(response);
+    JsonObject sendPrepareRequest(PreparePayload payload,
+                                  Map<String, String> projectFiles,
+                                  Map<String, String> environmentTags,
+                                  String deviceId) throws IOException, InterruptedException, ApiException {
+        return post("/prompt/prepare", buildPrepareRequestBody(payload, projectFiles, environmentTags), deviceId);
+    }
+
+    PreparePayload preparePayload(String rawLog, String selectedText) {
+        String source = selectedText != null ? selectedText : rawLog;
+        if (source == null || source.isBlank()) {
+            throw new IllegalArgumentException(ErrorPurifierBundle.message("action.warning.emptyLog"));
+        }
+        return new PreparePayload(sensitiveDataSanitizer.sanitize(source), source.length());
+    }
+
+    static JsonObject buildPrepareRequestBody(PreparePayload payload,
+                                              Map<String, String> projectFiles,
+                                              Map<String, String> environmentTags) {
+        JsonObject body = new JsonObject();
+        // CacheCheckRequest requires rawLog. Sending the single chosen payload here avoids
+        // duplicating selected console text in both rawLog and selectedText.
+        body.addProperty("rawLog", payload.sanitizedLog());
+        body.add("selectedText", JsonNull.INSTANCE);
+        body.add("projectFiles", mapValue(projectFiles));
+        body.add("environmentTags", mapValue(environmentTags));
+        return body;
     }
 
     static PreparedPrompt parsePreparedPrompt(JsonObject response) {
+        return parsePreparedPrompt(response, response.get("originalCharacters").getAsInt());
+    }
+
+    static PreparedPrompt parsePreparedPrompt(JsonObject response, int originalCharacters) {
         boolean analysisReady = response.get("analysisReady").getAsBoolean();
         Map<String, Integer> appliedRuleCounts = new LinkedHashMap<>();
         if (response.has("appliedRuleCounts") && response.get("appliedRuleCounts").isJsonObject()) {
@@ -62,7 +124,7 @@ public class ApiService {
                 response.get("exceptionType").getAsString(),
                 analysisReady ? response.get("preparedPrompt").getAsString() : "",
                 response.has("refinedLog") && !response.get("refinedLog").isJsonNull() ? response.get("refinedLog").getAsString() : "",
-                response.get("originalCharacters").getAsInt(),
+                originalCharacters,
                 response.has("refinedCharacters") ? response.get("refinedCharacters").getAsInt() : response.get("preparedCharacters").getAsInt(),
                 response.get("preparedCharacters").getAsInt(),
                 analysisReady,
@@ -172,7 +234,7 @@ public class ApiService {
 
     private JsonObject send(String method, String path, JsonObject body, String deviceId) throws IOException, InterruptedException, ApiException {
         HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                .uri(URI.create(ErrorPurifierSettings.getInstance().apiBaseUrl() + path))
+                .uri(URI.create(apiBaseUrl.get() + path))
                 .timeout(Duration.ofSeconds(20))
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body.toString()));
         if (body != null) {
@@ -199,13 +261,7 @@ public class ApiService {
         }
     }
 
-    private JsonElement stringValue(String value) {
-        JsonObject wrapper = new JsonObject();
-        wrapper.addProperty("value", value);
-        return wrapper.get("value");
-    }
-
-    private JsonObject mapValue(Map<String, String> values) {
+    private static JsonObject mapValue(Map<String, String> values) {
         JsonObject json = new JsonObject();
         values.forEach(json::addProperty);
         return json;
@@ -257,6 +313,9 @@ public class ApiService {
                 default -> null;
             };
         }
+    }
+
+    record PreparePayload(String sanitizedLog, int originalCharacters) {
     }
 
     public record UsageSummary(long totalRequests, long helpfulResponses, long unhelpfulResponses,

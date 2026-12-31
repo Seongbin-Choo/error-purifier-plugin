@@ -1,6 +1,8 @@
 # AI Error Log Purifier Privacy Policy
 
-Effective date and policy version: September 8, 2026 (`2026-09-08`)
+Effective date and policy version: December 29, 2026 (`2026-12-29`), plugin version 1.0.3
+
+For older versions, see the [1.0.2 policy](https://github.com/Seongbin-Choo/error-purifier-plugin/blob/v1.0.2/PRIVACY.md). Version 1.0.2 sends unmasked console text to the configured backend. A whitespace-only selection in that version can cause the full console to be sent.
 
 This policy describes the data handled by the AI Error Log Purifier IntelliJ plugin. The plugin has no central vendor-operated backend by default. Its default backend URL is local, and users configure and operate the separate [self-hosted Error Purifier backend](https://github.com/Seongbin-Choo/errorPurifier) or use one operated by an organization they trust.
 
@@ -8,9 +10,9 @@ This policy describes the data handled by the AI Error Log Purifier IntelliJ plu
 
 When a user starts an analysis after granting consent:
 
-1. If console text is selected, only the selected text is used as the log payload. If nothing is selected, the full console content is used. In either case, a log payload up to 1,000,000 characters may be sent to the configured backend. A larger payload is rejected by the plugin and is not sent.
-2. The plugin sends that log payload to the configured self-hosted backend together with filtered metadata from supported Gradle or Maven build files, the presence of supported Spring configuration files, and basic environment tags identifying IntelliJ and the plugin.
-3. The backend applies sensitive-value masking and repeated-log compression, then focuses the result around an error anchor and limits the refined log to 12,000 characters before returning a prepared prompt. Masking is best-effort and may not detect every secret or personal identifier. Users should avoid submitting data that they are not authorized to disclose.
+1. If console text is selected, only the selected text is used as the log payload. A whitespace-only selection cancels the request. If nothing is selected, the full console content is used. In either case, a payload up to 1,000,000 characters is eligible for local masking and transfer; a larger payload is rejected by the plugin and is not sent.
+2. Before transmission, the plugin applies first-pass, best-effort masking in the IDE for recognized private keys, authorization credentials, common cloud and LLM API-key formats, JDBC query credentials, passwords, API keys, access and refresh tokens, client secrets, and generic secret assignments. It sends only that locally masked log payload to the configured self-hosted backend together with recognized build file names, framework markers, Java version and Gradle package group from supported builds, the presence of supported Spring configuration files, and basic environment tags identifying IntelliJ and the plugin. When a selection is used, the selected log is included once rather than duplicated across request fields.
+3. The backend applies a second best-effort sensitive-value masking pass and repeated-log compression, then focuses the result around an error anchor and limits the refined log to 12,000 characters before returning a prepared prompt. Neither masking pass guarantees detection of every secret or personal identifier. Users should avoid submitting data that they are not authorized to disclose.
 4. The plugin appends the selected analysis-mode instruction and sends the prepared prompt directly from the IDE to the LLM provider selected by the user: OpenAI, Google Gemini, or Anthropic.
 5. The provider's response is streamed back to the IDE. In the ordinary analysis flow, the AI answer body is not sent to or stored by the Error Purifier backend.
 
@@ -20,7 +22,9 @@ The current plugin does not call the backend's separate parsing-audit API. Conse
 
 The selected provider API key is stored through IntelliJ PasswordSafe. It is sent only to the selected LLM provider as required to authenticate provider requests. It is not included in requests to the Error Purifier backend.
 
-The optional connection test in the settings screen sends the configured model and API credential to the selected provider, but it does not send console-log content to that provider or to the Error Purifier backend.
+After consent, the optional backend test calls `GET /api/v1/health` on the entered backend URL without console data, API key or device ID.
+
+The optional provider connection test in the settings screen sends the configured model and API credential to the selected provider, but it does not send console-log content to that provider or to the Error Purifier backend.
 
 ## Device and request identifiers
 
@@ -38,6 +42,8 @@ After an LLM request, the plugin reports the following metadata to the configure
 - request latency;
 - referenced log line identifiers, such as `L001`, rather than the referenced line text; and
 - ratings, resolution feedback, refinement-feedback type, applied-rule counts, protected-line count, and truncation status when the user submits that feedback.
+
+The original character count describes the selected payload before local masking so that local redaction does not distort the displayed refinement and usage comparison. The backend receives and processes only the locally masked payload, not the pre-masking text.
 
 ## Backend storage and retention
 
