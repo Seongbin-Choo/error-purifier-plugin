@@ -1,10 +1,10 @@
 plugins {
   id("java")
-  id("org.jetbrains.intellij.platform") version "2.18.1"
+  id("org.jetbrains.intellij.platform") version "2.20.1"
 }
 
 group = "com.errorpurifier"
-version = "1.0.2"
+version = "1.0.3"
 
 repositories {
   mavenCentral()
@@ -43,6 +43,7 @@ intellijPlatform {
   pluginVerification {
     ides {
       current()
+      create("IU", "2026.3.2")
     }
   }
 

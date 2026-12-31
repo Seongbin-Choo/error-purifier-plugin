@@ -22,7 +22,7 @@ import java.util.function.Supplier;
 
 public class ApiService {
 
-    private static final String PLUGIN_VERSION = "1.0.2";
+    private static final String PLUGIN_VERSION = "1.0.3";
     private final ConsentAwareHttpSender httpSender;
     private final SensitiveDataSanitizer sensitiveDataSanitizer;
     private final Supplier<String> apiBaseUrl;
