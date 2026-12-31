@@ -135,6 +135,7 @@ public class PurifyErrorLogAction extends AnAction {
                     showToolWindow(project, panel -> panel.showUsageReportError(finalUsageError));
                 }
             } catch (Exception exception) {
+                showToolWindow(project, panel -> panel.showAnalysisFailure(UserMessageFormatter.analysisFailure(exception)));
                 ApplicationManager.getApplication().invokeLater(() ->
                         Messages.showErrorDialog(project,
                                 ErrorPurifierBundle.message("action.error.analysisFailed",

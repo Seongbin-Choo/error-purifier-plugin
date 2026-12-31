@@ -15,6 +15,7 @@ public final class UserMessageFormatter {
     }
 
     public static String llmConnectionFailure(Exception exception) {
+        if (exception instanceof LlmClientService.AnalysisException) return exception.getMessage();
         if (hasCause(exception, HttpTimeoutException.class)) {
             return ErrorPurifierBundle.message("error.llm.timeout");
         }
@@ -49,6 +50,7 @@ public final class UserMessageFormatter {
     }
 
     public static String analysisFailure(Exception exception) {
+        if (exception instanceof LlmClientService.AnalysisException) return exception.getMessage();
         String message = exception.getMessage();
         if (message != null && message.contains("API") && message.contains("Settings")) {
             return ErrorPurifierBundle.message("error.analysis.apiKey");
