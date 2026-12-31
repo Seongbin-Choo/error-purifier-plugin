@@ -66,7 +66,8 @@ The database is stored in a Docker named volume and its port is not published to
 4. Set the backend URL to `http://localhost:8080`.
 5. Select a supported LLM provider and model, then enter a reviewer-owned test API key.
 6. Review the privacy disclosure and grant consent. The first attempted connection test or analysis also presents the consent request if consent has not already been granted.
-7. Optionally run the provider connection test. This sends the configured credential and model to the selected provider but does not send console-log content.
+7. Run Test backend connection. The plugin checks the entered URL using GET /api/v1/health without a log, device ID or API key.
+8. Optionally run the provider connection test. This sends the configured credential and model to the selected provider but does not send console-log content.
 
 Declining or revoking consent blocks future backend and LLM network transmissions by the plugin. Previously transmitted data is not automatically deleted. The complete field list, retention behavior, and operator responsibilities are documented in the [Privacy Policy](PRIVACY.md).
 
@@ -92,10 +93,10 @@ Select the exception in the console and choose `Analyze Error Log with AI (Cost 
 The `AI Error Purifier` tool window opens and exposes three result areas:
 
 - **AI Answer** (`AI 답변`): a streamed explanation from the selected provider with evidence references where available.
-- **Prepared Log** (`정제 로그`): the backend-masked and compressed content that was prepared for the provider.
+- **Prepared Log** (`정제 로그`): the locally masked, backend-masked, and compressed content that was prepared for the provider.
 - **My Usage** (`내 사용량`): request totals, provider token counts, response time, and compression statistics reported by the backend.
 
-The normal workflow sends the selected sample and filtered project metadata to the reviewer-operated local backend, then sends the prepared prompt from IntelliJ to the selected LLM provider. The backend does not receive the provider API key or AI answer body. Usage and feedback metadata are associated with a backend-issued persistent device UUID as described in the [Privacy Policy](PRIVACY.md).
+The normal workflow first applies best-effort masking to the selected sample inside IntelliJ, sends that locally masked sample and filtered project metadata to the reviewer-operated local backend for a second masking pass, compression, focusing, and prompt preparation, then sends the prepared prompt from IntelliJ to the selected LLM provider. Neither masking pass guarantees removal of every secret or personal identifier, so reviewers should use only non-sensitive sample data. The backend does not receive the provider API key, pre-masking log payload, or AI answer body. Usage and feedback metadata are associated with a backend-issued persistent device UUID as described in the [Privacy Policy](PRIVACY.md).
 
 ## Troubleshooting and cleanup
 
