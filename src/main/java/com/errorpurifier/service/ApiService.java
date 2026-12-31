@@ -47,6 +47,22 @@ public class ApiService {
         this.apiBaseUrl = apiBaseUrl;
     }
 
+    public void verifyBackend(String backendUrl) throws IOException, InterruptedException {
+        URI endpoint = URI.create(backendUrl.strip().replaceAll("/+$", "") + "/api/v1/health");
+        if (!("http".equalsIgnoreCase(endpoint.getScheme()) || "https".equalsIgnoreCase(endpoint.getScheme()))
+                || endpoint.getHost() == null || endpoint.getUserInfo() != null
+                || endpoint.getQuery() != null || endpoint.getFragment() != null) {
+            throw new IllegalArgumentException("Invalid backend URL");
+        }
+        HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(8)).GET().build();
+        HttpResponse<String> response = httpSender.sendString(request);
+        if (response.statusCode() != 200) throw new IOException("Backend unavailable");
+        JsonObject health = JsonParser.parseString(response.body()).getAsJsonObject();
+        if (!health.has("status") || !"UP".equals(health.get("status").getAsString())) {
+            throw new IOException("Backend unavailable");
+        }
+    }
+
     public PreparedPrompt preparePrompt(Project project, String rawLog, String selectedText) throws Exception {
         PreparePayload payload = preparePayload(rawLog, selectedText);
         String deviceId = ensureRegisteredDevice();

@@ -47,6 +47,19 @@ public class ErrorPurifierConfigurable implements Configurable {
         panel.add(new JLabel(ErrorPurifierBundle.message("settings.backendUrl")));
         backendUrlField = new JTextField(ErrorPurifierSettings.getInstance().backendUrl);
         panel.add(backendUrlField);
+        JPanel backendControls = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        JButton checkBackend = new JButton(ErrorPurifierBundle.message("settings.backend.test"));
+        JButton guide = new JButton(ErrorPurifierBundle.message("settings.backend.guide"));
+        guide.addActionListener(event -> BrowserUtil.browse(
+                "https://github.com/Seongbin-Choo/errorPurifier#self-hosted-quick-start"));
+        checkBackend.addActionListener(event -> {
+            String url = backendUrlField.getText().trim();
+            PrivacyConsentService.scheduleWithConsent(null, () -> testBackend(url, checkBackend));
+            updatePrivacyConsentControls();
+        });
+        backendControls.add(checkBackend);
+        backendControls.add(guide);
+        panel.add(backendControls);
         panel.add(new JLabel(ErrorPurifierBundle.message("settings.provider")));
         providerBox = new JComboBox<>(LlmProvider.values());
         providerBox.setSelectedItem(ErrorPurifierSettings.getInstance().selectedProvider());
@@ -138,6 +151,27 @@ public class ErrorPurifierConfigurable implements Configurable {
             apiKeyField.setText(ApiKeyStore.get(ErrorPurifierSettings.getInstance().selectedProvider()).orElse(""));
             updatePrivacyConsentControls();
         }
+    }
+
+    private void testBackend(String url, JButton button) {
+        button.setEnabled(false);
+        ModalityState modality = ModalityState.stateForComponent(button);
+        ApplicationManager.getApplication().executeOnPooledThread(() -> {
+            String result;
+            try {
+                new ApiService().verifyBackend(url);
+                result = ErrorPurifierBundle.message("settings.backend.success");
+            } catch (Exception exception) {
+                result = ErrorPurifierBundle.message("settings.backend.failure");
+            }
+            String message = result;
+            ApplicationManager.getApplication().invokeLater(() -> {
+                button.setEnabled(true);
+                if (url.equals(backendUrlField.getText().trim())) {
+                    Messages.showInfoMessage(message, ErrorPurifierBundle.message("plugin.title"));
+                }
+            }, modality);
+        });
     }
 
     private void testConnection() {

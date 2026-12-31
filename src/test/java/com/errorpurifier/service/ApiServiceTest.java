@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ApiServiceTest {
 
@@ -129,6 +130,37 @@ class ApiServiceTest {
         assertEquals("legacy missing-code guidance", missingPrompt.localizedGuidance());
         assertNull(unknownPrompt.guidanceMessageKey());
         assertEquals("future fallback guidance", unknownPrompt.localizedGuidance());
+    }
+
+    @Test
+    void healthCheckHonorsConsentAndUsesOnlyTheEnteredBackendUrl() throws Exception {
+        var granted = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var captured = new AtomicReference<HttpRequest>();
+        var status = new AtomicReference<>("UP");
+        var sender = new ConsentAwareHttpSender(granted::get, new ConsentAwareHttpSender.Delegate() {
+            public HttpResponse<String> sendString(HttpRequest request) {
+                captured.set(request);
+                return new TestResponse<>(request, "{\"status\":\"" + status.get() + "\"}");
+            }
+
+            public HttpResponse<Stream<String>> sendLines(HttpRequest request) {
+                throw new AssertionError();
+            }
+        });
+        ApiService service = new ApiService(sender);
+        String url = "http://localhost:8081/demo/";
+        assertThrows(ConsentAwareHttpSender.ConsentRequiredException.class, () -> service.verifyBackend(url));
+        assertNull(captured.get());
+        granted.set(true);
+        assertThrows(IllegalArgumentException.class, () -> service.verifyBackend("http://user:pass@localhost"));
+        assertNull(captured.get());
+        service.verifyBackend(url);
+        assertEquals("http://localhost:8081/demo/api/v1/health", captured.get().uri().toString());
+        assertEquals("GET", captured.get().method());
+        assertTrue(captured.get().bodyPublisher().isEmpty());
+        assertTrue(captured.get().headers().map().isEmpty());
+        status.set("DOWN");
+        assertThrows(java.io.IOException.class, () -> service.verifyBackend(url));
     }
 
     static String readBody(HttpRequest request) {
